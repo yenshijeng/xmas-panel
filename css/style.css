@@ -223,3 +223,8 @@ textarea.code { width: 100%; height: 30cqw; background: rgba(244, 241, 234, .08)
 .end h2 { font-family: var(--serif); font-size: 7cqw; margin: 0 0 2cqw; letter-spacing: .1em; }
 .end p { color: var(--dim); font-size: 3.6cqw; margin-bottom: 6cqw; }
 .end .btn { display: block; width: 60cqw; margin: 0 auto 2.4cqw; padding: 2.6cqw; }
+
+/* 換模型視窗（共用模組 lt-model-ui.js）：配色跟著面板 */
+:root { --ltm-bg: #141a2e; --ltm-pane: #1c2440; --ltm-line: rgba(232, 194, 122, .28); --ltm-ink: #f4f1ea; --ltm-dim: rgba(244, 241, 234, .62); --ltm-accent: #e8c27a; }
+.ltm-ov { z-index: 9000; }
+.mdl { display: inline-block; max-width: 60cqw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }

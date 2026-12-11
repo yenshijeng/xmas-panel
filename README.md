@@ -20,4 +20,6 @@ LunaTalk 遊戲卡的面板（GitHub Pages）。目前進度：**M1 資料＋引
 | `sim/autoplay.js` | 自動玩家，驗證時間預算：`node sim/autoplay.js 300` |
 | `sim/result_v0.1.txt` | 目前數值的模擬結果 |
 
-還沒做：回溯／重說偵測（lt-rewind）、面板內切換模型（lt-model）。
+共用模組（正本在 xiuxian-panel，不要在這裡改）：`loader/lt-model.js`、`js/lt-model-ui.js`（面板內切換 AI 模型）。
+
+還沒做：回溯／重說偵測（lt-rewind）。

@@ -297,6 +297,8 @@
   }
   Host.onReply = function (no, raw) {
     if (U.mode !== 'wait' || !G.s.scene || no !== G.s.sendNo) return;
+    // 有些模型會把中文句子裡的逗號、問號、驚嘆號、冒號寫成半形，顯示前換回全形
+    raw = raw.replace(/([\u4e00-\u9fff」』）])([,?!:;])(?=[\u4e00-\u9fff「『（……」]|$)/gm, function (m, a, c) { return a + { ',': '，', '?': '？', '!': '！', ':': '：', ';': '；' }[c]; });
     var sc = G.s.scene, p = ENG.parseReply(raw, D, sc.id), res = G.applyReply(p), pages = [];
     p.segs.forEach(function (sg) {
       if (sg.type === 'say' && sg.id === sc.id) pages.push({ who: sg.id, face: sg.face, text: sg.text });
@@ -310,6 +312,12 @@
     play(pages, function () { U.mode = 'talk'; $('d-pg').textContent = ''; bar(); var i = $('inp'); if (i && window.matchMedia('(hover:hover)').matches) i.focus(); });
   };
   Host.onFail = function (msg) { if (U.mode === 'wait') toast(msg, 4000); };
+  /* 換 AI 模型：共用模組 lt-model-ui.js（視窗）＋ 宿主端 loader/lt-model.js（代點平台的模型選單） */
+  function modelName() { return (window.LTModelUI && window.LTModelUI.current()) || '選擇 AI 模型'; }
+  if (window.LTModelUI && !Host.demo) window.LTModelUI.init({ post: function (m) { Host.post(m); }, toast: function (t) { toast(t, 3200); },
+    busy: function () { return U.mode === 'wait'; },
+    recommend: [{ family: 'DeepSeek V4 Flash', note: '便宜、速度快，實測格式穩定' }, { family: 'Claude Sonnet 4.5', note: '文筆最好，扣點較多' }] });
+  Host.onModel = function () { [].slice.call(document.querySelectorAll('.mdl')).forEach(function (el) { el.textContent = modelName(); }); };
   function giveUp() { Host.cancel(); U.mode = 'talk'; bar(); toast('已結束等待。這一則沒有算進去，可以再說一次'); }
 
   /* ================= 時間推進 ================= */
@@ -460,7 +468,8 @@
       '<textarea class="code" id="code" placeholder="存檔碼會出現在這裡；要匯入就把存檔碼貼進來"></textarea>' +
       '<div class="acts" style="display:flex;gap:2cqw;margin:2cqw 0 5cqw"><button class="btn" data-a="export">匯出並複製</button><button class="btn" data-a="import">匯入</button></div>' +
       '<h4>重新開始</h4><p class="hint">回到 12/4。相冊會保留。</p><button class="btn" data-a="newgame">重新開始</button>' +
-      (Host.demo ? '' : '<h4 style="margin-top:5cqw">原生聊天</h4><button class="btn" data-a="chat">回聊天頁</button>') +
+      (Host.demo ? '' : '<h4 style="margin-top:5cqw">AI 模型</h4><p class="hint">每則對話的扣點依模型而定。便宜又穩定的是 DeepSeek V4 Flash；文筆最好的是 Claude Sonnet 4.5。</p><button class="btn" data-a="model">🤖 <span class="mdl">' + esc(modelName()) + '</span></button>' +
+        '<h4 style="margin-top:5cqw">原生聊天</h4><button class="btn" data-a="chat">回聊天頁</button>') +
       '<p class="hint" style="margin-top:6cqw">面板 ' + window.XMAS_BUILD + (Host.demo ? '・展示模式（沒有連上 LunaTalk，回覆是內建的假回覆）' : '') + '</p>';
   }
 
@@ -546,6 +555,7 @@
       '<div class="eyebrow">櫻花都</div><h1>聖誕倒數</h1><div class="sub">二十一天後，你要和誰過聖誕夜？</div>' +
       (has ? '<button class="btn main" data-a="continue">繼續（' + new ENG.Game(D, sv.eng).dateLabel() + '）</button><button class="btn" data-a="fresh">從頭開始</button>'
         : '<input id="pname" maxlength="12" placeholder="你的名字" value="' + esc(sv && sv.eng.player ? sv.eng.player['名字'] : '') + '"><button class="btn main" data-a="start">開始</button>') +
+      (Host.demo ? '' : '<button class="btn" data-a="model">🤖 <span class="mdl">' + esc(modelName()) + '</span></button>') +
       '<button class="btn" data-a="album">相冊</button>' + (Host.demo ? '' : '<button class="btn" data-a="chat">回聊天頁</button>') + '<div class="ver">面板 ' + window.XMAS_BUILD + '</div>';
     t.className = 'on'; $('snow').className = 'layer on';
   }
@@ -600,6 +610,7 @@
       case 'end': if (G.s.ended) endCard(); else advance(); break;
       case 'giveup': giveUp(); break;
       case 'chat': Host.backToChat(); break;
+      case 'model': if (window.LTModelUI) window.LTModelUI.open(); break;
       case 'xmas': goXmas(); break;
       case 'solo': phone('🎄', '今晚沒有約任何人。就這樣一個人過聖誕夜嗎？', [{ t: '就這樣吧', f: goXmas }, { t: '再想想', ghost: true }]); break;
       case 'dobook': var k = G.book(BK.id, BK.day, BK.slot, BK.place); if (k.ok) { toast('約好了：' + G.dateLabel(BK.day) + C.slotNames[BK.slot]); save(); top(); BK = null; openNote('her'); } else toast(k.msg); break;

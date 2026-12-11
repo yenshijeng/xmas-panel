@@ -1,5 +1,5 @@
 (function(){
-/* 櫻花都・聖誕倒數 載入器 v1.0（從萬界面板載入器 v0.2 精簡而來）
+/* 櫻花都・聖誕倒數 載入器 v1.1（從萬界面板載入器 v0.2 精簡而來）。v1.1：接上共用的模型切換模組 lt-model.js
    職責：建滿版容器與 iframe、把面板交來的文字填進輸入框並送出、把聊天內容（含發送號與 tjs 區塊）交給面板、
    判斷 AI 是否還在寫、讀對話編號、替面板保管存檔備份。版面規則只放載入這個檔的小片段。 */
 if(window.XMASP)return;
@@ -67,8 +67,11 @@ function convId(){var v=convVue(),n=window.__xmNet;if(n&&n.id&&n.vue===v)return 
 var cvLast=null,cvPrev='',cvN=0,autoK='';
 function convWatch(force){if(!ready)return;var all=allMsgs();if(!all.some(function(m){return !isUser(m)}))return;var u=all.filter(isUser).length,id=convId(),k=id+'|'+(u>0?1:0);
 if(k!==cvPrev){cvPrev=k;cvN=0}cvN++;if(cvN<2)return;if(u===0&&!open&&autoK!==k){autoK=k;setOpen(true)}if(!force&&k===cvLast)return;cvLast=k;send({t:'conv',id:id,u:u,bak:bakGet(id),role:ROLE||''})}
+/* 換 AI 模型（共用模組 lt-model.js，正本在 xiuxian-panel）：選模型頁期間暫停掃描對話 */
+function mpage(){return !!(window.LTModel&&LTModel.busyPage())||location.pathname.indexOf('modelSelect')>=0}
 function onMsg(e){var d=e.data;if(!d||d.tj!==1||!frame||e.source!==frame.contentWindow)return;
-if(d.t==='hello'){ready=true;failHide();cvLast=null;storySig='';setTimeout(story,300);setTimeout(function(){convWatch(true)},900)}
+if(typeof d.t==='string'&&d.t.indexOf('model:')===0){if(window.LTModel)LTModel.handle(d);else send({t:d.t==='model:pick'?'model:res':d.t,ok:false,err:'模型切換模組還沒載入，請稍後再試'});return}
+if(d.t==='hello'){ready=true;failHide();cvLast=null;storySig='';setTimeout(function(){if(window.LTModel)LTModel.handle({t:'model:cur?'})},800);setTimeout(story,300);setTimeout(function(){convWatch(true)},900)}
 else if(d.t==='min')setOpen(false);
 else if(d.t==='open')setOpen(true);
 else if(d.t==='bak')bakPut(d.conv,d.code);
@@ -87,7 +90,9 @@ function src(){return BASE+'index.html?_='+Date.now()}
 frame.src=src();root.insertBefore(frame,root.firstChild);
 root.addEventListener('click',function(e){var f=e.target.closest('[data-f]');if(f){failHide();if(f.getAttribute('data-f')==='back')setOpen(false);else{frame.src=src();watch()}return}if(e.target.closest('[data-a]'))setOpen(true)});
 document.body.appendChild(root);ui();if(open)watch();try{netHook()}catch(e){}
-window.XMASP={ver:'1.0',dispose:dispose};
+window.XMASP={ver:'1.1',dispose:dispose};
+function ltmAttach(){if(window.LTModel)LTModel.attach({send:send,hide:function(){setOpen(false)}})}
+if(window.LTModel)ltmAttach();else{var lm=document.createElement('script');lm.src=BASE+'loader/lt-model.js?_='+Math.floor(Date.now()/600000);lm.onload=ltmAttach;document.head.appendChild(lm)}
 try{if(window.luna&&typeof luna.on==='function'){luna.on('dispose',dispose);
 try{luna.on('conversation:switch',function(){cvLast=null;storySig='';setTimeout(function(){convWatch(true);story()},600)})}catch(e){}
 luna.on('message:done',function(){wOff();setTimeout(function(){try{story()}catch(e){}},300)})}}catch(e){}
@@ -98,5 +103,5 @@ if(away){away=false;cvLast=null;storySig=''}
 if(root)root.style.display=location.pathname.indexOf('historySelect')<0?'':'none';
 if(!root.isConnected){dispose();return}
 var g=document.body.innerText.indexOf('正在'+'回覆')>=0||thinking()||!!document.querySelector('[data-lt="send"].is-stop');if(g){gseen=Date.now();wOn()}else if(waiting&&Date.now()-gseen>2500&&Date.now()-wStart>3000)wOff();if(waiting)ui();
-if(!document.hidden){story();convWatch()}}catch(e){}},1000);
+if(!document.hidden&&!mpage()){story();convWatch();if(window.LTModel)LTModel.tick()}}catch(e){}},1000);
 })();

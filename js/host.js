@@ -32,12 +32,14 @@
   };
   H.hello = function (ver) { if (!H.demo) post({ t: 'hello', ver: ver }); };
   H.backToChat = function () { if (!H.demo) post({ t: 'min' }); };
+  H.post = post;
 
   function deliver(no, raw) { H.waiting = null; if (!H.demo) post({ t: 'waiting', on: false }); if (H.onReply) H.onReply(no, raw); }
 
   G.addEventListener('message', function (e) {
     var d = e.data;
     if (!d || d.tj !== 1 || e.source !== G.parent) return;
+    if (typeof d.t === 'string' && d.t.indexOf('model:') === 0) { if (G.LTModelUI) G.LTModelUI.handle(d); if (H.onModel) H.onModel(d); return; }
     if (d.t === 'conv' && H.onConv) H.onConv(d);
     if (d.t === 'fillres' && d.ok === false && H.onFail) H.onFail(d.msg || '沒有送出，請回聊天頁確認');
     if (d.t === 'story' && H.waiting) {

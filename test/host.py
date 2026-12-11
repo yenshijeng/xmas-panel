@@ -53,6 +53,22 @@ with sync_playwright() as p:
     pg.evaluate("window.REPLY='【雪乃:shy】「那個……」\\n```tjs\\n{\"favor\":{\"id\":\"kaoru\",\"n\":3}}\\n```'")
     fr.fill('#inp', '第二句'); fr.click('[data-a=send]'); fr.wait_for_function("__xmas.U.mode==='pages'", timeout=8000)
     assert fr.evaluate("__xmas.G.s.h.kaoru.favor") == 10 and '"發送號":2' in pg.evaluate('window.SENT[1]')
+    # 模型切換：宿主通報目前模型 → 系統頁按鈕顯示；打開視窗、收到清單、點線路會送出 model:pick
+    pg.evaluate("document.querySelector('#xm-root iframe').contentWindow.postMessage({tj:1,t:'model:cur',cur:'Claude Sonnet 4.5 · 凌波'},'*')")
+    for _ in range(8):
+        if fr.query_selector('#inp'): break
+        fr.click('#dlg'); pg.wait_for_timeout(150)
+    fr.click('[data-open=note]'); fr.click('[data-tab=sys]'); pg.wait_for_timeout(200)
+    assert 'Claude Sonnet 4.5' in fr.inner_text('.mdl'), fr.inner_text('.mdl')
+    fr.click('[data-a=model]'); fr.wait_for_selector('.ltm-box')
+    pg.evaluate("""document.querySelector('#xm-root iframe').contentWindow.postMessage({tj:1,t:'model:list',cur:'Claude Sonnet 4.5 · 凌波',groups:[
+      {g:'DeepSeek',fams:[{f:'DeepSeek V4 Flash',d:'快又便宜',rank:1,iq:60,member:false,lines:[{line:'凌波',cost:'25 積分',st:'green',up:99,member:false,free:true},{line:'薄霧',cost:'25 積分',st:'yellow',up:95,member:false,free:true}]}]},
+      {g:'Claude',fams:[{f:'Claude Sonnet 4.5',d:'文筆好',rank:2,iq:70,member:false,lines:[{line:'凌波',cost:'90 積分',st:'green',up:99,member:false,free:false}]}]}]},'*')""")
+    fr.wait_for_selector('.ltm-ln'); pg.wait_for_timeout(200)
+    assert '推薦' in fr.inner_text('.ltm-tabs') and '實測格式穩定' in fr.inner_text('.ltm-list')
+    pg.screenshot(path='/home/claude/shots/host_model.png')
+    fr.click('.ltm-x'); fr.click('[data-a=close]')
+    assert pg.evaluate("typeof window.LTModel") == 'object', '載入器沒有載入 lt-model.js'
     # 回聊天 → 浮動鈕；再點開
     fr.evaluate("XmasHost.backToChat()"); pg.wait_for_timeout(400)
     assert pg.evaluate("document.getElementById('xm-root').className") == 'xm-min'
