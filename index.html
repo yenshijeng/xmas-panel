@@ -7,7 +7,7 @@
 <link rel="icon" href="data:,">
 <script>
   // 子檔一律帶版本，避開 GitHub Pages 與瀏覽器快取
-  window.XMAS_BUILD = '0.5.1';
+  window.XMAS_BUILD = '0.6.0';
   window.XMAS_V = '?v=' + window.XMAS_BUILD + '.' + Math.floor(Date.now() / 600000);
   document.write('<link rel="stylesheet" href="css/style.css' + window.XMAS_V + '">');
 </script>
@@ -53,7 +53,7 @@
   </div>
 </div>
 <script>
-  ['js/data.js', 'js/events.js', 'js/engine.js', 'js/store.js', 'js/lt-model-ui.js', 'js/host.js', 'js/app.js'].forEach(function (f) {
+  ['js/data.js', 'js/events.js', 'js/engine.js', 'js/store.js', 'js/lt-model-ui.js', 'js/lt-rewind.js', 'js/host.js', 'js/app.js'].forEach(function (f) {
     document.write('<script src="' + f + window.XMAS_V + '"><\/script>');
   });
 </script>

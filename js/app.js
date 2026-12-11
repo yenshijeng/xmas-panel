@@ -7,7 +7,7 @@
   var D = window.XmasData, EVT = window.XmasEvents, ENG = window.XmasEngine, Store = window.XmasStore, Host = window.XmasHost, C = D.CFG;
   EVT.apply(D);
   var IMG = 'img/', G = null;
-  var U = { mode: 'title', pages: [], pi: 0, done: null, log: [], outfit: 'daily', cgOn: false, hinted: false, album: {}, tab: 'her', schDay: 0, waitAt: 0, timer: 0, lock: false, face: 'normal', conv: '', bak: '' };
+  var U = { mode: 'title', pages: [], pi: 0, done: null, log: [], outfit: 'daily', cgOn: false, hinted: false, album: {}, tab: 'her', schDay: 0, waitAt: 0, timer: 0, lock: false, face: 'normal', conv: '', bak: '', lseq: 0, sent: null, last: null };
   var $ = function (id) { return document.getElementById(id); };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
@@ -23,7 +23,7 @@
   function dec(code) { return decodeURIComponent(escape(atob(code))); }
   function save() {
     if (!G) return;
-    var json = JSON.stringify({ v: 1, eng: G.s, log: U.log.slice(-60), hinted: U.hinted });
+    var json = JSON.stringify({ v: 1, eng: G.s, log: U.log.slice(-60), hinted: U.hinted, lseq: U.lseq, sent: U.sent, last: U.last });
     Store.set(skey(), json); Host.bak(U.conv, enc(json));
   }
   function loadSave() {
@@ -32,7 +32,33 @@
     try { var o = JSON.parse(raw || 'null'); if (o && o.v === 1 && o.eng) return o; } catch (e) {}
     return null;
   }
-  function dropSave() { Store.del(skey()); U.bak = ''; Host.bak(U.conv, ''); }
+  function dropSave() { Store.del(skey()); U.bak = ''; Host.bak(U.conv, ''); RW.load().then(function () { RW.clear(); }); }
+
+  /* ================= 回溯／重說／改寫 ================= */
+  /* 共用模組 LTRewind（正本在 xiuxian-panel，這裡不改）。每次送出前、套用回覆前各拍一張進度快照（最近 10 回合）。
+     玩家在原生聊天頁回溯（刪掉後面的訊息）→ 進度退回被刪掉的第一則訊息送出之前；
+     重說或改寫最後一則回覆 → 退回那則回覆套用之前，改套新的回覆。
+     U.sent＝最近一次送出的發送號與當時的場景；U.last＝最近一次套用的回覆。兩個都跟著存檔與快照走 */
+  var RW = window.LTRewind;
+  function sceneKey() { var s = G.s, sc = s.scene; return sc ? s.day + ':' + s.slot + ':' + sc.id : ''; }
+  RW.init({
+    get: function () { return G ? { eng: G.s, hinted: U.hinted, sent: U.sent, last: U.last, ln: U.lseq } : null; },
+    set: function (sn) {
+      if (!sn || !sn.eng) return;
+      var no = G ? G.s.sendNo : 0;
+      if (U.mode === 'wait') Host.cancel();
+      sn.eng.sendNo = Math.max(no, sn.eng.sendNo || 0);                    // 發送號只往上加，不重複使用
+      var log = U.log.filter(function (e) { return !(e.n > sn.ln); });      // 對話紀錄也退回去
+      closeModal(); showCG(null); $('choices').className = ''; U.lock = false;
+      resume({ eng: sn.eng, log: log, hinted: U.hinted, lseq: U.lseq, sent: sn.sent, last: sn.last });
+      save();
+    },
+    store: { get: function (k) { try { return JSON.parse(Store.get(k) || 'null'); } catch (e) { return null; } }, set: function (k, v) { Store.set(k, JSON.stringify(v)); }, del: function (k) { Store.del(k); } },
+    key: function () { return 'rw:' + (U.conv || 'none'); },
+    toast: function (m) { toast(/換過了/.test(m) ? '這則回覆換過了，改用新的回覆' : /超過/.test(m) ? '聊天紀錄回溯得太遠，遊戲進度沒辦法跟著退回' : '聊天紀錄回溯了，遊戲進度已退回那個時間點', 4200); },
+    max: 10
+  });
+  Host.onTl = function (d) { if (G && U.mode !== 'title' && String(d.conv || '') === U.conv) RW.timeline(d); };
   /* 宿主通報對話編號：第一次＝綁定；之後變了＝玩家換了對話，回標題讓他選繼續或重來 */
   Host.onConv = function (d) {
     var id = String(d.id || '');
@@ -110,7 +136,7 @@
     t.className = name ? '' : 'narr'; void t.offsetWidth; t.classList.add('fade');
     t.textContent = text; t.scrollTop = 0;
   }
-  function logAdd(who, text, kind) { U.log.push({ w: who || '', t: text, k: kind || '' }); if (U.log.length > 80) U.log.shift(); }
+  function logAdd(who, text, kind) { U.log.push({ w: who || '', t: text, k: kind || '', n: ++U.lseq }); if (U.log.length > 80) U.log.shift(); }
   function chunks(text, max) {
     var out = [], cur = '';
     text.split(/(?<=[。！？!?…]」?|」)/).forEach(function (s) {
@@ -290,13 +316,20 @@
   function send() {
     var inp = $('inp'), sc = G.s.scene; if (!inp || !sc || U.mode !== 'talk') return;
     var text = inp.value.trim(); if (!text) return;
-    var header = G.buildHeader(), no = G.s.sendNo;
-    U.mode = 'wait'; U.waitAt = Date.now();
+    var pre = RW.snap(), header = G.buildHeader(), no = G.s.sendNo;
+    U.sent = { no: no, sk: sceneKey() }; RW.sent('send#' + no, pre);
+    chk = ''; U.mode = 'wait'; U.waitAt = Date.now();
     logAdd('你', text, 'you'); say('你', text, 'you'); bar(); save();
     Host.send(text, header, no, { id: sc.id, short: H(sc.id).short });
   }
   Host.onReply = function (no, raw) {
-    if (U.mode !== 'wait' || !G.s.scene || no !== G.s.sendNo) return;
+    if (U.mode !== 'wait' || !G || !G.s.scene || no !== G.s.sendNo) return;
+    var fp = Host.afp(raw, no);
+    RW.beforeEvents({ id: fp, pu: 'send#' + no });
+    applyReply(no, raw, fp);
+  };
+  function applyReply(no, raw, fp) {
+    U.last = { no: no, fp: fp };
     // 有些模型會把中文句子裡的逗號、問號、驚嘆號、冒號寫成半形，顯示前換回全形
     raw = raw.replace(/([\u4e00-\u9fff」』）])([,?!:;])(?=[\u4e00-\u9fff「『（……」]|$)/gm, function (m, a, c) { return a + { ',': '，', '?': '？', '!': '！', ':': '：', ';': '；' }[c]; });
     var sc = G.s.scene, p = ENG.parseReply(raw, D, sc.id), res = G.applyReply(p), pages = [];
@@ -305,11 +338,32 @@
       else if (sg.type === 'say') pages.push({ text: H(sg.id).short + '：' + sg.text });
       else pages.push({ text: sg.text });
     });
-    if (!pages.length) { U.mode = 'talk'; bar(); toast('這則回覆是空的，請再說一次'); return; }
+    if (!pages.length) { U.mode = 'talk'; bar(); save(); toast('這則回覆是空的，請再說一次'); return; }
     if (res.voided) toast('不在場的人開口了，這一則不計好感', 3200);
     else if (res.favor) setTimeout(function () { heart(res.favor); }, 400);
     save();
     play(pages, function () { U.mode = 'talk'; $('d-pg').textContent = ''; bar(); var i = $('inp'); if (i && window.matchMedia('(hover:hover)').matches) i.focus(); });
+  }
+  /* 面板沒有在等回覆時，宿主送來的聊天內容：看最近送出的那一則，畫面上的回覆是不是和面板套用過的不一樣。
+     不一樣有三種：重說／改寫（套用過別的版本）、結束等待之後才寫完、等待途中重新整理（都還沒套用）。
+     要連續兩次讀到相同內容才動手（請宿主每秒重送），而且人還在送出那一則時的同一段對話裡 */
+  var chk = '';
+  Host.onStory = function (items, busy) {
+    var no = G && U.sent ? U.sent.no : 0, raw = null, fp = '';
+    if (no && !busy && no === G.s.sendNo && U.mode !== 'wait' && U.mode !== 'title') raw = Host.replyOf(items, no);
+    if (raw) fp = Host.afp(raw, no);
+    if (!raw || (U.last && U.last.no === no && U.last.fp === fp)) { if (chk) { chk = ''; Host.poll(false); } return; }
+    if (fp !== chk) { chk = fp; Host.poll(true); return; }
+    chk = ''; Host.poll(false);
+    var applied = !!(U.last && U.last.no === no), same = !!G.s.scene && sceneKey() === U.sent.sk && (U.mode === 'talk' || (applied && U.mode === 'pages'));
+    if (!same) {
+      // 已經離開那段對話：不動進度。把快照紀錄裡那則回覆的指紋換成新的，免得之後被當成回溯
+      if (applied) { var old = U.last.fp; RW._log().forEach(function (e) { if (e.kind === 'a' && e.fp === old) e.fp = fp; }); }
+      U.last = { no: no, fp: fp }; save(); return;
+    }
+    var r = RW.beforeEvents({ id: fp, pu: 'send#' + no });
+    if (applied && r !== 'redo') { U.last = { no: no, fp: fp }; save(); return; }   // 找不到套用前的快照：不重複加分，維持原樣
+    U.mode = 'wait'; applyReply(no, raw, fp);
   };
   Host.onFail = function (msg) { if (U.mode === 'wait') toast(msg, 4000); };
   /* 換 AI 模型：共用模組 lt-model-ui.js（視窗）＋ 宿主端 loader/lt-model.js（代點平台的模型選單） */
@@ -562,12 +616,16 @@
   }
   function start(name) {
     G = new ENG.Game(D); G.s.player = { '名字': name || '你', '身分': '櫻都學院大學學生，在櫻町租屋獨居' };
-    U.log = []; U.hinted = false; U.schDay = 0; BK = null; bgNow = '';
+    G.s.sendNo = (1 + Math.floor(Math.random() * 899)) * 100;              // 發送號從隨機數起跳：同一個對話重玩時，不會和上一輪留在聊天裡的訊息撞號
+    U.log = []; U.hinted = false; U.schDay = 0; BK = null; bgNow = ''; U.sent = null; U.last = null; chk = '';
+    RW.load().then(function () { RW.clear(); });
     $('title').className = ''; closeModal(); $('modal').style.background = ''; sprites([]);
     save(); play(PROLOGUE, function () { idle(); });
   }
   function resume(sv) {
     G = new ENG.Game(D, sv.eng); U.log = sv.log || []; U.hinted = !!sv.hinted; U.schDay = G.s.day; bgNow = '';
+    U.lseq = Math.max(U.lseq, sv.lseq || 0); U.sent = sv.sent || null; U.last = sv.last || null; chk = '';
+    RW.load(); Host.askTl();
     $('title').className = '';
     var s = G.s, sc = s.scene;
     if (s.ended) { top(); return resumeEnded(); }
@@ -617,7 +675,7 @@
       case 'solo': phone('🎄', '今晚沒有約任何人。就這樣一個人過聖誕夜嗎？', [{ t: '就這樣吧', f: goXmas }, { t: '再想想', ghost: true }]); break;
       case 'dobook': var k = G.book(BK.id, BK.day, BK.slot, BK.place); if (k.ok) { toast('約好了：' + G.dateLabel(BK.day) + C.slotNames[BK.slot]); save(); top(); BK = null; openNote('her'); } else toast(k.msg); break;
       case 'export': var code = enc(Store.get(skey()) || ''); $('code').value = code; try { navigator.clipboard.writeText(code); toast('存檔碼已複製'); } catch (x) { $('code').select(); toast('請手動複製存檔碼'); } break;
-      case 'import': try { var o = JSON.parse(dec($('code').value.trim())); if (!o || o.v !== 1) throw 0; new ENG.Game(D, o.eng); Store.set(skey(), JSON.stringify(o)); closeModal(); resume(o); toast('已匯入存檔'); } catch (x) { toast('存檔碼不正確，沒有匯入'); } break;
+      case 'import': try { var o = JSON.parse(dec($('code').value.trim())); if (!o || o.v !== 1) throw 0; new ENG.Game(D, o.eng); Store.set(skey(), JSON.stringify(o)); RW.load().then(function () { RW.clear(); }); o.sent = null; o.last = null; closeModal(); resume(o); save(); toast('已匯入存檔'); } catch (x) { toast('存檔碼不正確，沒有匯入'); } break;
       case 'newgame': phone('❄', '要回到 12/4 重新開始嗎？目前的進度會消失，相冊會保留。', [{ t: '重新開始', f: function () { dropSave(); G = null; closeModal(); title(); } }, { t: '取消', ghost: true, f: function () { if (U.mode === 'over') endCard(); } }]); break;
       case 'album': openAlbum(); break;
       case 'continue': resume(loadSave()); break;
@@ -642,5 +700,5 @@
     setTimeout(function () { if (!U.conv && U.mode === 'title' && !G) title(); }, 4000);
   });
   // 測試掛鉤：只給自動測試與除錯用
-  window.__xmas = { get G() { return G; }, U: U, idle: function () { idle(); }, save: save };
+  window.__xmas = { get G() { return G; }, U: U, idle: function () { idle(); }, save: save, RW: RW };
 })();

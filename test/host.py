@@ -37,7 +37,7 @@ with sync_playwright() as p:
     fr.fill('#inp', '妳常常在課堂上睡著嗎？'); fr.click('[data-a=send]')
     pg.wait_for_function("window.SENT.length===1", timeout=5000)
     sent = pg.evaluate('window.SENT[0]')
-    assert sent.startswith('妳常常在課堂上睡著嗎？') and '[[TJS]]' in sent and '"發送號":1' in sent and '本時段鎖定' in sent and '神崎薰' in sent, sent[:300]
+    assert sent.startswith('妳常常在課堂上睡著嗎？') and '[[TJS]]' in sent and ('"發送號":%d' % fr.evaluate("__xmas.G.s.sendNo")) in sent and '本時段鎖定' in sent and '神崎薰' in sent, sent[:300]
     assert pg.inner_text('#chat .is-user').count('已附倒數資料') == 1 and '發送號' not in pg.inner_text('#chat .is-user'), '標頭要摺疊起來'
     fr.wait_for_function("__xmas.U.mode==='pages'", timeout=8000)          # 收到回覆，開始分頁
     assert fr.evaluate("__xmas.G.s.h.kaoru.favor") == 8 + 2, fr.evaluate("__xmas.G.s.h.kaoru.favor")
@@ -52,7 +52,49 @@ with sync_playwright() as p:
     # 第二則：回覆裡有不在場的人開口 → 不計好感
     pg.evaluate("window.REPLY='【雪乃:shy】「那個……」\\n```tjs\\n{\"favor\":{\"id\":\"kaoru\",\"n\":3}}\\n```'")
     fr.fill('#inp', '第二句'); fr.click('[data-a=send]'); fr.wait_for_function("__xmas.U.mode==='pages'", timeout=8000)
-    assert fr.evaluate("__xmas.G.s.h.kaoru.favor") == 10 and '"發送號":2' in pg.evaluate('window.SENT[1]')
+    no2 = fr.evaluate("__xmas.G.s.sendNo")
+    assert fr.evaluate("__xmas.G.s.h.kaoru.favor") == 10 and ('"發送號":%d' % no2) in pg.evaluate('window.SENT[1]') and no2 >= 101
+    # ---- 回溯／重說／改寫 ----
+    fav = lambda: fr.evaluate("__xmas.G.s.h.kaoru.favor")
+    def swap_last(t): pg.evaluate("t => { var a=document.querySelectorAll('#chat .is-ai'); a[a.length-1].querySelector('.message-bubble').innerHTML=render(t) }", t)
+    def wait_for(js, ms=9000, why=''):
+        try: fr.wait_for_function(js, timeout=ms)
+        except Exception: raise AssertionError(why + '｜' + json.dumps(fr.evaluate("({m:__xmas.U.mode,f:__xmas.G&&__xmas.G.s.h.kaoru.favor,last:__xmas.U.last,sent:__xmas.U.sent,log:__xmas.RW._log().map(e=>e.kind+':'+e.fp+':'+e.seen),toast:document.getElementById('toast').textContent})"), ensure_ascii=False))
+    pg.wait_for_timeout(4500)                                            # 等指紋清單送到，兩回合都標成「看過」
+    assert fr.evaluate("__xmas.RW._log().map(e=>e.kind+(e.seen?1:0)).join(',')") == 's1,a1,s1,a1', fr.evaluate("JSON.stringify(__xmas.RW._log().map(e=>[e.kind,e.fp,e.seen]))")
+    # 重說：最後一則回覆換成新的（這次是在場的人、+1）→ 先退回再套用，10 → 11，不是疊加
+    swap_last('【薰:smile】「再說一次也可以。」\n```tjs\n{"favor":{"id":"kaoru","n":1},"fact":"薰不介意把話再說一次"}\n```')
+    wait_for("__xmas.G.s.h.kaoru.favor===11", why='重說後應該是 11')
+    assert '換過了' in fr.inner_text('#toast')
+    # 改寫：同一則再改成 -2 → 10-2=8（取代不是疊加），剛才那條事實也要消失
+    swap_last('【薰:pout】「……你剛剛說什麼？」\n```tjs\n{"favor":{"id":"kaoru","n":-2}}\n```')
+    wait_for("__xmas.G.s.h.kaoru.favor===8", why='改寫後應該是 8')
+    assert '再說一次' not in json.dumps(fr.evaluate("__xmas.G.s.h.kaoru.facts"), ensure_ascii=False)
+    for _ in range(6):
+        if fr.query_selector('#inp'): break
+        fr.click('#dlg'); pg.wait_for_timeout(150)
+    # 內容沒變就不該再動（多等幾秒，確認沒有反覆套用）
+    pg.wait_for_timeout(5000); assert fav() == 8 and fr.evaluate("__xmas.U.mode") == 'talk'
+    # 離開那段對話之後才改寫：進度不動，也不可以被當成回溯
+    snap_html = pg.evaluate("document.getElementById('chat').innerHTML")
+    fr.click('[data-a=end]'); pg.wait_for_timeout(1800)
+    day_slot = fr.evaluate("__xmas.G.s.day+':'+__xmas.G.s.slot")
+    swap_last('【薰:smile】「離開之後才改的。」\n```tjs\n{"favor":{"id":"kaoru","n":3}}\n```')
+    pg.wait_for_timeout(7000)
+    assert fav() == 8 and fr.evaluate("__xmas.G.s.day+':'+__xmas.G.s.slot") == day_slot, '離開對話後的改寫不該動到進度'
+    # 回溯：刪掉第二回合的兩則訊息 → 退回第二則送出之前（好感 10、還在和薰說話的那個時段）
+    pg.evaluate("(()=>{var a=[].slice.call(document.querySelectorAll('#chat .message-item')).slice(-2);a.forEach(e=>e.remove())})()")
+    wait_for("__xmas.G.s.h.kaoru.favor===10 && __xmas.U.mode==='talk'", why='回溯後應該回到 10、對話中')
+    assert '回溯' in fr.inner_text('#toast') and fr.evaluate("__xmas.G.s.day+':'+__xmas.G.s.slot") != day_slot
+    assert fr.evaluate("__xmas.RW._log().length") == 2 and fr.evaluate("__xmas.G.s.sendNo") == no2, '發送號不回頭'
+    assert '第二句' not in json.dumps(fr.evaluate("__xmas.U.log"), ensure_ascii=False), '對話紀錄也要退回'
+    # 回溯後再送一則：正常入帳，發送號往上加
+    pg.evaluate("window.REPLY=null")
+    fr.fill('#inp', '回溯後的新句子'); fr.click('[data-a=send]'); fr.wait_for_function("__xmas.U.mode==='pages'", timeout=8000)
+    assert fr.evaluate("__xmas.G.s.sendNo") == no2 + 1 and fav() == 11, fav()      # 這段見面上限 3：先前拿了 2，這次只剩 1
+    for _ in range(6):
+        if fr.query_selector('#inp'): break
+        fr.click('#dlg'); pg.wait_for_timeout(150)
     # 模型切換：宿主通報目前模型 → 系統頁按鈕顯示；打開視窗、收到清單、點線路會送出 model:pick
     pg.evaluate("document.querySelector('#xm-root iframe').contentWindow.postMessage({tj:1,t:'model:cur',cur:'Claude Sonnet 4.5 · 凌波'},'*')")
     for _ in range(8):
@@ -85,7 +127,27 @@ with sync_playwright() as p:
     # 換回原對話 → 有「繼續」，進度還在
     pg.evaluate("window.__xmNet={id:'conv-A',vue:''}"); pg.wait_for_timeout(3200)
     fr.click('[data-a=continue]'); pg.wait_for_timeout(500)
-    assert fr.evaluate("__xmas.G.s.h.kaoru.favor") == 10
+    assert fr.evaluate("__xmas.G.s.h.kaoru.favor") == 11
+    # 重新整理（訊息都還在）→ 不可以誤判成回溯
+    html = pg.evaluate("document.getElementById('chat').innerHTML")
+    def reload_with(h):
+        pg.reload(); pg.evaluate("h => { document.getElementById('chat').innerHTML = h }", h); pg.evaluate("c => { (0,eval)(c) }", code)
+        f2 = None
+        for _ in range(40):
+            pg.wait_for_timeout(250); f2 = next((f for f in pg.frames if 'index.html' in f.url), None)
+            if f2 and f2.query_selector('[data-a=continue]'): break
+        f2.click('[data-a=continue]'); pg.wait_for_timeout(300); return f2
+    fr = reload_with(html); pg.wait_for_timeout(6000)
+    assert fr.evaluate("__xmas.G.s.h.kaoru.favor") == 11 and '回溯' not in fr.inner_text('#toast') and fr.evaluate("__xmas.RW._log().length") == 4, fr.inner_text('#toast')
+    # 等回覆的途中重新整理：回來之後，回覆寫完要自動入帳（不用重送）
+    pg.evaluate("window.DELAY=600000"); n0 = fr.evaluate("__xmas.G.s.sendNo")
+    fr.fill('#inp', '重新整理前送出的話'); fr.click('[data-a=send]'); pg.wait_for_function("window.SENT.length===1", timeout=5000); pg.wait_for_timeout(2300)
+    html = pg.evaluate("document.getElementById('chat').innerHTML")
+    fr = reload_with(html)
+    assert fr.evaluate("__xmas.U.mode") == 'talk' and fr.evaluate("__xmas.G.s.sendNo") == n0 + 1 and fr.evaluate("__xmas.U.sent.no") == n0 + 1
+    pg.evaluate("add('is-ai', '【薰:shy】「……你回來了。」\\n```tjs\\n{\"favor\":{\"id\":\"kaoru\",\"n\":-1}}\\n```')")
+    fr.wait_for_function("__xmas.G.s.h.kaoru.favor===10 && __xmas.U.mode==='pages'", timeout=9000)
+    pg.wait_for_timeout(4000); assert fr.evaluate("__xmas.G.s.h.kaoru.favor") == 10, '不可以重複入帳'
     b.close()
 print('\n'.join(errs) if errs else '載入器整合測試通過')
 sys.exit(1 if errs else 0)

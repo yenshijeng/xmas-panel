@@ -1,5 +1,5 @@
 (function(){
-/* 櫻花都・聖誕倒數 載入器 v1.1（從萬界面板載入器 v0.2 精簡而來）。v1.1：接上共用的模型切換模組 lt-model.js
+/* 櫻花都・聖誕倒數 載入器 v1.2（從萬界面板載入器 v0.2 精簡而來）。v1.1：接上共用的模型切換模組 lt-model.js。v1.2：回報畫面上的訊息指紋清單（給面板的回溯／重說偵測用）
    職責：建滿版容器與 iframe、把面板交來的文字填進輸入框並送出、把聊天內容（含發送號與 tjs 區塊）交給面板、
    判斷 AI 是否還在寫、讀對話編號、替面板保管存檔備份。版面規則只放載入這個檔的小片段。 */
 if(window.XMASP)return;
@@ -53,10 +53,19 @@ if(!out.length){var tx=(rt.innerText||'').trim();if(tx)out=tx.split(/\n+/)}
 return out.join('\n')+(ev?'\n`'+'``tjs\n'+ev+'\n``'+'`':'')}
 /* 玩家訊息：連同藏起來的標頭一起取（面板靠裡面的發送號對回覆） */
 function userText(m){var rt=m.querySelector('.message-bubble')||m;return (rt.textContent||'').trim()}
-function story(){if(!ready)return;var items=[];allMsgs().slice(-12).forEach(function(m){if(isUser(m)){var t=userText(m);if(t)items.push({r:'u',text:t.slice(-1500)})}else{var a=aiText(m);if(a)items.push({r:'a',text:a})}});
+function story(){if(!ready)return;var items=[];allMsgs().slice(-12).forEach(function(m){if(isUser(m)){var t=userText(m);if(t)items.push({r:'u',text:t.slice(-2500)})}else{var a=aiText(m);if(a)items.push({r:'a',text:a})}});
 var sig=djb(JSON.stringify(items))+':'+items.length+':'+(waiting?1:0);
 if(sig!==storySig||waitingPanel){storySig=sig;send({t:'story',items:items,busy:waiting})}}
 var waitingPanel=false;
+/* 回溯／重說／改寫偵測（面板端是共用模組 LTRewind，正本在 xiuxian-panel）：每秒算畫面上最近 60 則訊息的指紋清單，穩定 3 秒才送 tl。
+   玩家訊息用發送號（'u'+djb('send#'+號碼)，沒有發送號的用內文），AI 回覆用去空白內文的雜湊再接上前一則玩家訊息的發送號（兩回合回覆一字不差時才分得開）；算法要和 js/host.js 的 afp、js/app.js 送給 LTRewind 的字串一致 */
+function nrm(t){return String(t||'').replace(/\s+/g,'').slice(0,200)}
+function uNo(m){var k=/"發送號"\s*:\s*(\d+)/.exec(userText(m));return k?k[1]:''}
+function uFp(m){var k=uNo(m);return 'u'+djb(k?'send#'+k:nrm(userText(m)))}
+function aFp(m,no){var t=aiText(m).replace(/\s+/g,'');return t?'a'+djb(t)+(no?':'+no:''):''}
+var tlSig='',tlN=0,tlSent='',cvId='';
+function tlScan(){if(!ready||waiting)return;var list=[],no='';allMsgs().slice(-60).forEach(function(m){var f;if(isUser(m)){no=uNo(m);f=uFp(m)}else f=aFp(m,no);if(f)list.push(f)});
+if(!list.length)return;var sig=cvId+'|'+list.join(',');if(sig!==tlSig){tlSig=sig;tlN=0;return}if(++tlN<3||sig===tlSent)return;tlSent=sig;send({t:'tl',conv:cvId,list:list})}
 /* 對話編號（做法同萬界面板）：讀 Vue 元件，加上攔網路請求補「回溯」切換 */
 function cvWalkV(vn,d,o){if(!vn||d>400||typeof vn!=='object')return;if(vn.component){cvWalkI(vn.component,d+1,o);return}if(vn.suspense&&vn.suspense.activeBranch)cvWalkV(vn.suspense.activeBranch,d+1,o);if(Array.isArray(vn.children))for(var i=0;i<vn.children.length;i++)cvWalkV(vn.children[i],d+1,o)}
 function cvWalkI(ins,d,o){if(!ins||d>400)return;var n=ins.type&&(ins.type.name||ins.type.__name);if(n==='rw-chatDetail'&&ins.props&&ins.props.conversationId)o.push(ins);cvWalkV(ins.subTree,d+1,o)}
@@ -66,16 +75,17 @@ function netHook(){if(window.__xmNetHook)return;window.__xmNetHook=1;var P=XMLHt
 function convId(){var v=convVue(),n=window.__xmNet;if(n&&n.id&&n.vue===v)return n.id;return v}
 var cvLast=null,cvPrev='',cvN=0,autoK='';
 function convWatch(force){if(!ready)return;var all=allMsgs();if(!all.some(function(m){return !isUser(m)}))return;var u=all.filter(isUser).length,id=convId(),k=id+'|'+(u>0?1:0);
-if(k!==cvPrev){cvPrev=k;cvN=0}cvN++;if(cvN<2)return;if(u===0&&!open&&autoK!==k){autoK=k;setOpen(true)}if(!force&&k===cvLast)return;cvLast=k;send({t:'conv',id:id,u:u,bak:bakGet(id),role:ROLE||''})}
+if(k!==cvPrev){cvPrev=k;cvN=0}cvN++;if(cvN<2)return;if(u===0&&!open&&autoK!==k){autoK=k;setOpen(true)}if(!force&&k===cvLast)return;cvLast=k;cvId=id;send({t:'conv',id:id,u:u,bak:bakGet(id),role:ROLE||''})}
 /* 換 AI 模型（共用模組 lt-model.js，正本在 xiuxian-panel）：選模型頁期間暫停掃描對話 */
 function mpage(){return !!(window.LTModel&&LTModel.busyPage())||location.pathname.indexOf('modelSelect')>=0}
 function onMsg(e){var d=e.data;if(!d||d.tj!==1||!frame||e.source!==frame.contentWindow)return;
 if(typeof d.t==='string'&&d.t.indexOf('model:')===0){if(window.LTModel)LTModel.handle(d);else send({t:d.t==='model:pick'?'model:res':d.t,ok:false,err:'模型切換模組還沒載入，請稍後再試'});return}
-if(d.t==='hello'){ready=true;failHide();cvLast=null;storySig='';setTimeout(function(){if(window.LTModel)LTModel.handle({t:'model:cur?'})},800);setTimeout(story,300);setTimeout(function(){convWatch(true)},900)}
+if(d.t==='hello'){ready=true;failHide();cvLast=null;storySig='';tlSent='';setTimeout(function(){if(window.LTModel)LTModel.handle({t:'model:cur?'})},800);setTimeout(story,300);setTimeout(function(){convWatch(true)},900)}
 else if(d.t==='min')setOpen(false);
 else if(d.t==='open')setOpen(true);
 else if(d.t==='bak')bakPut(d.conv,d.code);
 else if(d.t==='waiting'){waitingPanel=!!d.on}
+else if(d.t==='tl?'){tlSent=''}
 else if(d.t==='fill')fill(String(d.text||''))}
 window.addEventListener('message',onMsg);
 /* 站內換到另一張卡：新卡的載入片段在舊載入器還在時就跑過了，這裡幫它重跑一次 */
@@ -90,7 +100,7 @@ function src(){return BASE+'index.html?_='+Date.now()}
 frame.src=src();root.insertBefore(frame,root.firstChild);
 root.addEventListener('click',function(e){var f=e.target.closest('[data-f]');if(f){failHide();if(f.getAttribute('data-f')==='back')setOpen(false);else{frame.src=src();watch()}return}if(e.target.closest('[data-a]'))setOpen(true)});
 document.body.appendChild(root);ui();if(open)watch();try{netHook()}catch(e){}
-window.XMASP={ver:'1.1',dispose:dispose};
+window.XMASP={ver:'1.2',dispose:dispose};
 function ltmAttach(){if(window.LTModel)LTModel.attach({send:send,hide:function(){setOpen(false)}})}
 if(window.LTModel)ltmAttach();else{var lm=document.createElement('script');lm.src=BASE+'loader/lt-model.js?_='+Math.floor(Date.now()/600000);lm.onload=ltmAttach;document.head.appendChild(lm)}
 try{if(window.luna&&typeof luna.on==='function'){luna.on('dispose',dispose);
@@ -103,5 +113,5 @@ if(away){away=false;cvLast=null;storySig=''}
 if(root)root.style.display=location.pathname.indexOf('historySelect')<0?'':'none';
 if(!root.isConnected){dispose();return}
 var g=document.body.innerText.indexOf('正在'+'回覆')>=0||thinking()||!!document.querySelector('[data-lt="send"].is-stop');if(g){gseen=Date.now();wOn()}else if(waiting&&Date.now()-gseen>2500&&Date.now()-wStart>3000)wOff();if(waiting)ui();
-if(!document.hidden&&!mpage()){story();convWatch();if(window.LTModel)LTModel.tick()}}catch(e){}},1000);
+if(!document.hidden&&!mpage()){story();convWatch();tlScan();if(window.LTModel)LTModel.tick()}}catch(e){}},1000);
 })();

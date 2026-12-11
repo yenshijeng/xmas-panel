@@ -5,11 +5,13 @@
  *
  * 訊息格式（loader/loader.js，旗標 tj:1）：
  *   面板 → 宿主：{t:'hello', ver} ／ {t:'fill', text} ／ {t:'min'}（回聊天）／ {t:'waiting', on} ／ {t:'bak', conv, code}
+ *   面板 → 宿主：{t:'tl?'}（請宿主重送一次訊息指紋清單）
  *   宿主 → 面板：{t:'story', items:[{r:'u'|'a', text}], busy} ／ {t:'fillres', ok, msg} ／ {t:'conv', id, u, bak}
+ *   宿主 → 面板：{t:'tl', conv, list:[指紋…]}（畫面上的訊息指紋清單，給回溯偵測用）
  */
 (function (G) {
   'use strict';
-  var H = { demo: G.parent === G, onReply: null, onFail: null, onConv: null, waiting: null };
+  var H = { demo: G.parent === G, onReply: null, onFail: null, onConv: null, onStory: null, onTl: null, waiting: null };
   var lastSig = '', stable = 0;
 
   function post(o) { o.tj = 1; try { G.parent.postMessage(o, '*'); } catch (e) {} }
@@ -33,6 +35,20 @@
   H.hello = function (ver) { if (!H.demo) post({ t: 'hello', ver: ver }); };
   H.backToChat = function () { if (!H.demo) post({ t: 'min' }); };
   H.post = post;
+  /** 請宿主每秒重送聊天內容（確認一則回覆寫完沒有時用），用完要關掉 */
+  H.poll = function (on) { if (!H.demo) post({ t: 'waiting', on: !!on }); };
+  H.askTl = function () { if (!H.demo) post({ t: 'tl?' }); };
+  /* AI 回覆的指紋：去掉空白後的雜湊，再接上它回的那則玩家訊息的發送號。算法要和 loader/loader.js 的 aFp 一致 */
+  function djb(s) { var h = 5381; for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0; return h; }
+  H.afp = function (text, no) { return 'a' + djb(String(text || '').replace(/\s+/g, '')) + (no ? ':' + no : ''); };
+  /** 在聊天內容裡找帶這個發送號的玩家訊息之後的 AI 回覆。回傳 undefined＝找不到那則玩家訊息；null＝還沒有回覆 */
+  H.replyOf = function (items, no) {
+    var re = new RegExp('"發送號"\\s*:\\s*' + no + '(?!\\d)'), at = -1, reply = null;
+    for (var i = items.length - 1; i >= 0; i--) if (items[i].r === 'u' && re.test(items[i].text)) { at = i; break; }
+    if (at < 0) return undefined;
+    for (var j = at + 1; j < items.length; j++) if (items[j].r === 'a') reply = items[j].text;
+    return reply;
+  };
 
   function deliver(no, raw) { H.waiting = null; if (!H.demo) post({ t: 'waiting', on: false }); if (H.onReply) H.onReply(no, raw); }
 
@@ -42,12 +58,11 @@
     if (typeof d.t === 'string' && d.t.indexOf('model:') === 0) { if (G.LTModelUI) G.LTModelUI.handle(d); if (H.onModel) H.onModel(d); return; }
     if (d.t === 'conv' && H.onConv) H.onConv(d);
     if (d.t === 'fillres' && d.ok === false && H.onFail) H.onFail(d.msg || '沒有送出，請回聊天頁確認');
-    if (d.t === 'story' && H.waiting) {
-      var items = d.items || [], key = '"發送號":' + H.waiting.no, at = -1;
-      for (var i = items.length - 1; i >= 0; i--) if (items[i].r === 'u' && items[i].text.indexOf(key) >= 0) { at = i; break; }
-      if (at < 0) return;
-      var reply = null;
-      for (var j = at + 1; j < items.length; j++) if (items[j].r === 'a') reply = items[j].text;
+    if (d.t === 'tl' && H.onTl) H.onTl(d);
+    if (d.t === 'story' && !H.waiting && H.onStory) H.onStory(d.items || [], !!d.busy);
+    else if (d.t === 'story' && H.waiting) {
+      var reply = H.replyOf(d.items || [], H.waiting.no);
+      if (reply === undefined) return;
       if (!reply || d.busy) { lastSig = ''; stable = 0; return; }
       // 寫完才收：內容連續兩次相同
       if (reply === lastSig) stable++; else { lastSig = reply; stable = 0; }
