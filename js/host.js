@@ -53,6 +53,29 @@
     }
   });
 
+  /* ---------- 測試掛鉤：只接受父頁（LunaTalk 聊天頁）的訊息，給自動測試按按鈕、讀畫面用 ----------
+   *   {tj:1, t:'dbg', id, op:'click'|'fill'|'state'|'goto', sel, n, val}  →  回 {tj:1, t:'dbgres', id, ok, ...}
+   */
+  G.addEventListener('message', function (e) {
+    var d = e.data;
+    if (!d || d.tj !== 1 || d.t !== 'dbg' || H.demo || e.source !== G.parent) return;
+    var r = { t: 'dbgres', id: d.id, ok: true };
+    try {
+      var X = G.__xmas, doc = G.document, el = d.sel ? doc.querySelectorAll(d.sel)[d.n || 0] : null;
+      if (d.op === 'click') { if (el) el.click(); else r.ok = false; }
+      else if (d.op === 'fill') { if (el) el.value = d.val; else r.ok = false; }
+      else if (d.op === 'goto') { X.G.goto(d.val); X.idle(); }
+      if (X) {
+        var g = X.G, txt = function (id) { var n = doc.getElementById(id); return n ? n.innerText : ''; };
+        r.state = { mode: X.U.mode, conv: X.U.conv, store: G.XmasStore.mode, name: txt('d-name'), text: txt('d-text'), bar: txt('bar'), chips: txt('chips'), choices: txt('choices'),
+          modal: txt('modal').slice(0, 300), title: doc.getElementById('title').className, waiting: H.waiting,
+          game: g ? { day: g.s.day, slot: g.s.slot, place: g.s.place, scene: g.s.scene, sendNo: g.s.sendNo, money: g.s.money,
+            h: Object.keys(g.s.h).map(function (k) { var h = g.s.h[k]; return k + ':' + h.stage + '/' + h.favor + '/' + h.facts.length; }).join(' ') } : null };
+      }
+    } catch (x) { r.ok = false; r.err = String(x && x.message || x); }
+    post(r);
+  });
+
   /* ---------- 展示模式的假回覆 ---------- */
   var LINES = {
     kaoru: [['sig', '「……嗯。你說的那個，我有在聽。」'], ['smile', '「你這個人，意外地會聊天嘛。」'], ['pout', '「不要一直看我。我會想睡。」']],
