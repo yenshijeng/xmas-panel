@@ -607,7 +607,7 @@
     U.mode = 'title';
     t.style.backgroundImage = 'url(' + IMG + 'ui/xmas_cover.webp)';
     t.innerHTML = (Host.demo ? '<div class="demo">展示模式・沒有連上 LunaTalk</div>' : '') +
-      '<div class="eyebrow">櫻花都</div><h1>聖誕倒數</h1><div class="sub">二十一天後，你要和誰過聖誕夜？</div>' +
+      '<div class="eyebrow">櫻花都</div><h1>聖誕倒數</h1><div class="sub">二十天後，你要和誰過聖誕夜？</div>' +
       (has ? '<button class="btn main" data-a="continue">繼續（' + new ENG.Game(D, sv.eng).dateLabel() + '）</button><button class="btn" data-a="fresh">從頭開始</button>'
         : '<input id="pname" maxlength="12" placeholder="你的名字" value="' + esc(sv && sv.eng.player ? sv.eng.player['名字'] : '') + '"><button class="btn main" data-a="start">開始</button>') +
       (Host.demo ? '' : '<button class="btn" data-a="model">🤖 <span class="mdl">' + esc(modelName()) + '</span></button>') +
