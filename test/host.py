@@ -67,7 +67,10 @@ with sync_playwright() as p:
     fr.wait_for_selector('.ltm-ln'); pg.wait_for_timeout(200)
     assert '推薦' in fr.inner_text('.ltm-tabs') and '實測格式穩定' in fr.inner_text('.ltm-list')
     pg.screenshot(path='/home/claude/shots/host_model.png')
+    fr.click('.ltm-tabs button >> nth=1'); pg.wait_for_timeout(150)      # 換模型視窗的分頁不可以影響記事本
     fr.click('.ltm-x'); fr.click('[data-a=close]')
+    fr.click('[data-open=note]'); pg.wait_for_timeout(150); assert fr.query_selector('.m-tabs'), '點過換模型視窗的分頁後，記事本打不開'
+    fr.click('[data-a=close]')
     assert pg.evaluate("typeof window.LTModel") == 'object', '載入器沒有載入 lt-model.js'
     # 回聊天 → 浮動鈕；再點開
     fr.evaluate("XmasHost.backToChat()"); pg.wait_for_timeout(400)

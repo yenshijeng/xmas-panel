@@ -72,7 +72,7 @@
     U.cgOn = !back;
     $('blur').style.backgroundImage = el.style.backgroundImage;
   }
-  var DATE_FACE = { normal: 'normal', smile: 'smile', shy: 'shy', pout: 'normal', surprise: 'smile', sig: 'normal' };
+  var DATE_FACE = { normal: 'normal', smile: 'smile', shy: 'shy', pout: 'normal', surprise: 'shy', sig: 'smile' };
   function sprFile(o) {
     var f = o.outfit === 'date' ? DATE_FACE[o.face] || 'normal' : o.face || 'normal';
     return IMG + 'char/xmas_char_' + o.id + '_' + (o.outfit === 'date' ? 'date' : 'daily') + '_' + f + '.webp';
@@ -415,6 +415,7 @@
     kaho: '灣岸遊樂園的溜冰場，有位很受小朋友歡迎的教練。', rei: '娛樂區的劇本殺店「迷廊」，主持人相當有名。', chiaki: '住你隔壁的上班族，總是深夜才回來。' };
   function openNote(tab) {
     if (tab) U.tab = tab;
+    if (!{ her: 1, sch: 1, log: 1, sys: 1 }[U.tab]) U.tab = 'her';
     var m = $('modal'), tabs = [['her', '她們'], ['sch', '行程表'], ['log', '對話紀錄'], ['sys', '系統']];
     m.innerHTML = '<div class="m-hd"><h2>記事本</h2><button class="x" data-a="close">✕</button></div><div class="m-tabs">' +
       tabs.map(function (t) { return '<button data-tab="' + t[0] + '" class="' + (U.tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>'; }).join('') + '</div><div class="m-bd">' +
@@ -580,6 +581,7 @@
 
   /* ================= 事件接線 ================= */
   document.addEventListener('click', function (e) {
+    if (e.target.closest('.ltm-ov')) return;   // 換模型視窗有自己的按鈕處理（它也用 data-tab，會和記事本分頁撞名）
     var el = e.target.closest('button, #dlg, #view'); if (!el) return;
     if (el.id === 'dlg') { next(); return; }
     if (el.id === 'view') { el.className = ''; return; }
@@ -587,7 +589,7 @@
     if (a.open) { if (!G) return; if (a.open === 'map') openMap(); else if (a.open === 'note') { U.schDay = G.s.day; openNote(); } else openAlbum(); return; }
     if (a.id && el.classList.contains('chip')) return approach(a.id);
     if (a.p) return goPlace(a.p);
-    if (a.tab) return openNote(a.tab);
+    if (a.tab) { if (el.closest('.m-tabs')) openNote(a.tab); return; }
     if (a.day) { U.schDay = Math.max(0, Math.min(C.finalDay, U.schDay + +a.day)); return openNote('sch'); }
     if (a.book) return openBook(a.book);
     if (a.bd) { BK.day = +a.bd; return openBook(BK.id); }
