@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>櫻花都・聖誕倒數</title>
+<link rel="icon" href="data:,">
+<script>
+  // 子檔一律帶版本，避開 GitHub Pages 與瀏覽器快取
+  window.XMAS_BUILD = '0.4.0';
+  window.XMAS_V = '?v=' + window.XMAS_BUILD + '.' + Math.floor(Date.now() / 600000);
+  document.write('<link rel="stylesheet" href="css/style.css' + window.XMAS_V + '">');
+</script>
+</head>
+<body>
+<div id="blur"></div>
+<div id="app">
+  <div id="stage">
+    <div id="bg" class="layer"></div>
+    <div id="bg2" class="layer"></div>
+    <div id="tint" class="layer"></div>
+    <div id="cg" class="layer"></div>
+    <div id="sprites" class="layer"></div>
+    <div id="snow" class="layer"></div>
+
+    <header id="top">
+      <div id="clock"><b id="c-date"></b><span id="c-slot"></span></div>
+      <div id="c-left"></div>
+      <div id="c-money"></div>
+      <nav>
+        <button data-open="map" title="地圖">🗺</button>
+        <button data-open="note" title="記事本">📒</button>
+        <button data-open="album" title="相冊">🖼</button>
+      </nav>
+    </header>
+
+    <div id="heart"></div>
+    <div id="chips"></div>
+    <div id="choices"></div>
+
+    <section id="dlg">
+      <div id="d-name"></div>
+      <div id="d-text"></div>
+      <div id="d-pg"></div>
+    </section>
+
+    <footer id="bar"></footer>
+
+    <div id="flash"></div>
+    <div id="modal"></div>
+    <div id="toast"></div>
+    <div id="title"></div>
+  </div>
+</div>
+<script>
+  ['js/data.js', 'js/events.js', 'js/engine.js', 'js/store.js', 'js/host.js', 'js/app.js'].forEach(function (f) {
+    document.write('<script src="' + f + window.XMAS_V + '"><\/script>');
+  });
+</script>
+</body>
+</html>

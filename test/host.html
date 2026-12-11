@@ -1,0 +1,24 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>假 LunaTalk 聊天頁</title>
+<style>body{font:14px sans-serif;margin:0}#chat{padding:10px;height:70vh;overflow:auto}.message-item{border:1px solid #ccc;margin:4px;padding:4px}.is-user{background:#eef}</style></head>
+<body>
+<div id="chat">
+  <div class="message-item is-ai"><div class="message-bubble"><p>距離聖誕夜，還有二十天。</p></div></div>
+</div>
+<textarea class="uni-textarea-textarea"></textarea><button data-lt="send">送出</button>
+<script>
+/* 假的平台：套用版面規則（window.RULES）、送出後 0.8 秒回一則 AI 訊息 */
+var cbs={};window.luna={on:function(n,f){(cbs[n]=cbs[n]||[]).push(f)}};window.SENT=[];window.REPLY=null;
+function esc(s){return s.replace(/[&<>]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;'}[c]})}
+function render(t){ // 先跳脫，再套規則（規則的 replace 是 HTML），最後把換行變成 <br>
+  var h=esc(t);(window.RULES||[]).forEach(function(r){var m=/^\/(.*)\/([a-z]*)$/.exec(r.find);if(m)h=h.replace(new RegExp(m[1],m[2]),r.replace)});
+  return '<p>'+h.split(/\n{2,}/).join('</p><p>').replace(/\n/g,'<br>')+'</p>'}
+function add(cls,t){var d=document.createElement('div');d.className='message-item '+cls;d.innerHTML='<div class="message-bubble">'+render(t)+'</div>';document.getElementById('chat').appendChild(d)}
+document.querySelector('[data-lt="send"]').onclick=function(){
+  var ta=document.querySelector('textarea'),t=ta.value;if(!t)return;window.SENT.push(t);ta.value='';add('is-user',t);
+  setTimeout(function(){
+    add('is-ai',window.REPLY||'她抬起頭，看了你一眼。\n【薰:smile】「你這個人，還滿有趣的。」\n窗外開始飄雪。\n【薰:shy】「……幹嘛一直看我。」\n\n```tjs\n{"favor":{"id":"kaoru","n":2,"why":"聊得來"},"fact":"薰說她週末常去櫻道散步"}\n```');
+    (cbs['message:done']||[]).forEach(function(f){f()});
+  },800);
+};
+</script>
+</body></html>

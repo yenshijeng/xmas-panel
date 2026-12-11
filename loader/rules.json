@@ -1,0 +1,30 @@
+[
+  {
+    "id": "xm-panel",
+    "name": "聖誕倒數面板載入器 v1.0",
+    "find": "[[XMAS_PANEL]]",
+    "replace": "<span hidden></span><img src=\"data:,\" alt=\"\" style=\"display:none\" onerror=\"this.onerror=null;window.XMAS_LOADER=1;if(!window.XMASP&&!document.getElementById('xm-ld')){var s=document.createElement('script');s.id='xm-ld';s.src='https://yenshijeng.github.io/xmas-panel/loader/loader.js?v='+Math.floor(Date.now()/600000);s.onload=function(){s.remove()};s.onerror=function(){s.remove()};document.head.appendChild(s)}\">",
+    "enabled": true
+  },
+  {
+    "id": "xm-head",
+    "name": "摺疊倒數資料",
+    "find": "/\\[\\[TJS\\]\\]([\\s\\S]*?)\\[\\[\\/TJS\\]\\]/g",
+    "replace": "<span class=\"tj-hd\" style=\"display:none\">$1</span><span style=\"opacity:.55;font-size:12px\">🎄 已附倒數資料</span>",
+    "enabled": true
+  },
+  {
+    "id": "xm-tail",
+    "name": "隱藏提醒句",
+    "find": "/（照格式回覆[^）]*）/g",
+    "replace": "",
+    "enabled": true
+  },
+  {
+    "id": "xm-ev",
+    "name": "藏起 AI 的 tjs 區塊",
+    "find": "/```tjs\\s*([\\s\\S]*?)```/g",
+    "replace": "<div class=\"tj-ev\" style=\"display:none\">$1</div>",
+    "enabled": true
+  }
+]
