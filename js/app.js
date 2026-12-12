@@ -455,7 +455,7 @@
         '<span class="who">' + who + '</span><span class="lab">' + P.short + '</span></button>';
     });
     m.innerHTML = '<div class="m-hd"><h2>櫻花都</h2><span class="hint" style="margin-left:3cqw">' + G.dateLabel() + ' ' + C.slotNames[G.s.slot] + '</span><button class="x" data-a="close">✕</button></div>' +
-      '<div id="map"><div class="img" style="background-image:url(' + IMG + 'ui/xmas_map.webp)"></div>' + html + '</div>' +
+      '<div id="map" class="t' + G.s.slot + '"><div class="img" style="background-image:url(' + IMG + 'ui/xmas_map' + (G.s.slot < 2 ? '_day' : '') + '.webp)"></div>' + html + '</div>' +
       '<div id="map-foot">同一個時段內換地點不花時間。頭像＝她現在在那裡；「？」＝有你還不認識的人；「！」＝現在去會發生事件。</div>';
     m.style.background = ''; m.className = 'on';
   }

@@ -138,7 +138,10 @@ input, textarea { font: inherit; color: inherit; }
 /* 地圖 */
 #map { position: relative; flex: 1; overflow: hidden; }
 #map .img { position: absolute; inset: 0; background: center/cover no-repeat; }
-#map .img::after { content: ""; position: absolute; inset: 0; background: rgba(13, 17, 32, .28); }
+/* 地圖跟著時段換光線：上午、下午用白天版（xmas_map_day），傍晚用原圖，深夜再壓暗 */
+#map .img::after { content: ""; position: absolute; inset: 0; background: rgba(13, 17, 32, .06); }
+#map.t2 .img::after { background: rgba(13, 17, 32, .14); }
+#map.t3 .img::after { background: rgba(8, 10, 26, .42); }
 .pin { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: .6cqw; }
 .pin .lab { padding: .5cqw 2.4cqw; border-radius: 99px; background: rgba(13, 17, 32, .88); border: 1px solid rgba(232, 194, 122, .6); font-size: 3.2cqw; white-space: nowrap; position: relative; }
 .pin.here .lab { background: var(--gold); color: var(--ink); font-weight: 700; }
