@@ -23,3 +23,10 @@ LunaTalk 遊戲卡的面板（GitHub Pages）。目前進度：**M1 資料＋引
 共用模組（正本在 xiuxian-panel，不要在這裡改）：`loader/lt-model.js`、`js/lt-model-ui.js`（面板內切換 AI 模型）、`js/lt-rewind.js`（回溯／重說／改寫偵測：玩家在原生聊天頁回溯或重說時，遊戲進度跟著退回；接線在 `js/app.js` 的「回溯／重說／改寫」一節）。
 
 還沒做：回溯／重說偵測（lt-rewind）。
+
+## 雲端存檔（面板 0.7.0、載入器 1.3）
+- 共用模組 `js/lt-cloud.js`（正本在 sim-panel，不要在這裡改）；接線在 `js/app.js` 的「雲端存檔」一節。後端是 Cloudflare Worker `lt-save`，規格見專案「共用模組/雲端存檔_規格_v0.1.md」。
+- 遊戲代號 `xmas`，雲端鍵 `conv:<對話編號>`，每個請求帶卡片 roleId（不能跨卡讀檔；存檔碼匯入也擋）。
+- 雲端那一份＝`{v, role, save, album}`；相冊載入時合併。
+- 同步碼另由載入器保管在 LunaTalk 頁面 `xmas.cloud.code`，沒有時沿用萬界的 `sim.cloud.code`（一位玩家一組碼）。
+- 測試：`python3 test/cloud.py`（假 Worker，兩台裝置＋另一張卡）。

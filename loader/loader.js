@@ -1,9 +1,9 @@
 (function(){
-/* 櫻花都・聖誕倒數 載入器 v1.2（從萬界面板載入器 v0.2 精簡而來）。v1.1：接上共用的模型切換模組 lt-model.js。v1.2：回報畫面上的訊息指紋清單（給面板的回溯／重說偵測用）
+/* 櫻花都・聖誕倒數 載入器 v1.2（從萬界面板載入器 v0.2 精簡而來）。v1.1：接上共用的模型切換模組 lt-model.js。v1.2：回報畫面上的訊息指紋清單（給面板的回溯／重說偵測用）。v1.3：保管雲端存檔的同步碼
    職責：建滿版容器與 iframe、把面板交來的文字填進輸入框並送出、把聊天內容（含發送號與 tjs 區塊）交給面板、
    判斷 AI 是否還在寫、讀對話編號、替面板保管存檔備份。版面規則只放載入這個檔的小片段。 */
 if(window.XMASP)return;
-var BASE=window.XMAS_BASE||'https://yenshijeng.github.io/xmas-panel/',UIK='xmas.embed.ui.v1',BAK='xmas.bak.v1';
+var BASE=window.XMAS_BASE||'https://yenshijeng.github.io/xmas-panel/',UIK='xmas.embed.ui.v1',BAK='xmas.bak.v1',CLK='xmas.cloud.code',CLK2='sim.cloud.code';   /* 雲端存檔的同步碼：一位玩家一組，沒有自己的就沿用萬界面板存的 */
 function lg(k){try{return localStorage.getItem(k)}catch(e){return null}}
 function ls(k,v){try{localStorage.setItem(k,v)}catch(e){}}
 function djb(s){var h=5381;for(var i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))>>>0;return h}
@@ -75,7 +75,7 @@ function netHook(){if(window.__xmNetHook)return;window.__xmNetHook=1;var P=XMLHt
 function convId(){var v=convVue(),n=window.__xmNet;if(n&&n.id&&n.vue===v)return n.id;return v}
 var cvLast=null,cvPrev='',cvN=0,autoK='';
 function convWatch(force){if(!ready)return;var all=allMsgs();if(!all.some(function(m){return !isUser(m)}))return;var u=all.filter(isUser).length,id=convId(),k=id+'|'+(u>0?1:0);
-if(k!==cvPrev){cvPrev=k;cvN=0}cvN++;if(cvN<2)return;if(u===0&&!open&&autoK!==k){autoK=k;setOpen(true)}if(!force&&k===cvLast)return;cvLast=k;cvId=id;send({t:'conv',id:id,u:u,bak:bakGet(id),role:ROLE||''})}
+if(k!==cvPrev){cvPrev=k;cvN=0}cvN++;if(cvN<2)return;if(u===0&&!open&&autoK!==k){autoK=k;setOpen(true)}if(!force&&k===cvLast)return;cvLast=k;cvId=id;send({t:'conv',id:id,u:u,bak:bakGet(id),role:ROLE||'',cloud:lg(CLK)||lg(CLK2)||''})}
 /* 換 AI 模型（共用模組 lt-model.js，正本在 xiuxian-panel）：選模型頁期間暫停掃描對話 */
 function mpage(){return !!(window.LTModel&&LTModel.busyPage())||location.pathname.indexOf('modelSelect')>=0}
 function onMsg(e){var d=e.data;if(!d||d.tj!==1||!frame||e.source!==frame.contentWindow)return;
@@ -84,6 +84,7 @@ if(d.t==='hello'){ready=true;failHide();cvLast=null;storySig='';tlSent='';setTim
 else if(d.t==='min')setOpen(false);
 else if(d.t==='open')setOpen(true);
 else if(d.t==='bak')bakPut(d.conv,d.code);
+else if(d.t==='cloud'){ls(CLK,String(d.code||''))}
 else if(d.t==='waiting'){waitingPanel=!!d.on}
 else if(d.t==='tl?'){tlSent=''}
 else if(d.t==='fill')fill(String(d.text||''))}
@@ -100,7 +101,7 @@ function src(){return BASE+'index.html?_='+Date.now()}
 frame.src=src();root.insertBefore(frame,root.firstChild);
 root.addEventListener('click',function(e){var f=e.target.closest('[data-f]');if(f){failHide();if(f.getAttribute('data-f')==='back')setOpen(false);else{frame.src=src();watch()}return}if(e.target.closest('[data-a]'))setOpen(true)});
 document.body.appendChild(root);ui();if(open)watch();try{netHook()}catch(e){}
-window.XMASP={ver:'1.2',dispose:dispose};
+window.XMASP={ver:'1.3',dispose:dispose};
 function ltmAttach(){if(window.LTModel)LTModel.attach({send:send,hide:function(){setOpen(false)}})}
 if(window.LTModel)ltmAttach();else{var lm=document.createElement('script');lm.src=BASE+'loader/lt-model.js?_='+Math.floor(Date.now()/600000);lm.onload=ltmAttach;document.head.appendChild(lm)}
 try{if(window.luna&&typeof luna.on==='function'){luna.on('dispose',dispose);
