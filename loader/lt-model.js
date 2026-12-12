@@ -1,4 +1,8 @@
-/* LT 模型切換（宿主端）v1.0
+/* LT 模型切換（宿主端）v1.1
+ * v1.1：平台的選模型頁進場時會跳「Loading...」（約 4 秒，帶一層蓋住整頁的透明遮罩）。太早離開那一頁，平台來不及收掉，
+ *   聊天頁就整個點不動。現在離開前先等它收掉；回到聊天頁後還在的話，直接把它藏起來。
+ *   選模型頁進場的前 2 秒只有佔位用的空白列（.ms-row 沒有名字），而且 Loading 中途會閃掉一下再出現：
+ *   「頁面好了」改成有名字的列出現、且 Loading 連續 700ms 不在。
  * 跑在 lunatalk.ai 頁面上，由各面板的載入器載入。替面板讀出平台的模型清單、代點平台自己的模型選單換模型。
  * 不碰登入憑證：清單取自平台頁面自己發出的 modelListV2 回應；換模型是點平台的選單，扣點與權限照平台規則。
  * 用法（載入器）：
@@ -9,10 +13,10 @@
  * 面板端訊息：model:list → 回 model:list {groups,cur,err}；model:pick {group,family,line} → 回 model:res {ok,cur,err}；
  *   model:native → 收起面板、打開平台選單；model:cur? → 回 model:cur
  * 依賴的平台結構（改版時要更新）：.model-chip、.model-chip-name、/pages/chat/modelSelect、
- *   .ms-side-item、.ms-row、.ms-name-col、.ms-opt、.ms-opt-line1、.ms-cta */
+ *   .ms-side-item、.ms-row、.ms-name-col、.ms-opt、.ms-opt-line1、.ms-cta、uni-toast（Loading 提示） */
 (function () {
   if (window.LTModel) return;
-  var VER = '1.0', raw = null, rawAt = 0, waiters = [], busy = false, opt = { send: function () {}, hide: function () {} }, last = '';
+  var VER = '1.1', raw = null, rawAt = 0, waiters = [], busy = false, opt = { send: function () {}, hide: function () {} }, last = '';
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
   function waitFor(fn, ms) {
     return new Promise(function (res) { var t0 = Date.now(); (function loop() { var v; try { v = fn(); } catch (e) {} if (v) return res(v); if (Date.now() - t0 > ms) return res(null); setTimeout(loop, 120); })(); });
@@ -49,18 +53,44 @@
   }
 
   /* ---- 操作平台的選模型頁 ---- */
+  /* 平台的 Loading 提示（uni-toast 裡有 .uni-loading 圖示）。看得見才算 */
+  function loadingEls() { return [].slice.call(document.querySelectorAll('uni-toast')).filter(function (e) { return e.querySelector('.uni-loading') && e.getClientRects().length; }); }
+  /* 等選模型頁自己的 Loading 收掉（最多 ms 毫秒；平台慢的時候等不到，就靠 clearStuck 收尾）。它中途會閃掉再出現，所以要連續 700ms 都不在才算 */
+  async function settle(ms) {
+    var t0 = Date.now(), clear = 0;
+    while (Date.now() - t0 < (ms || 8000)) {
+      if (loadingEls().length) clear = 0; else if (!clear) clear = Date.now(); else if (Date.now() - clear >= 700) return;
+      await sleep(120);
+    }
+  }
+  /* 選模型頁的列是不是真的載好了（佔位列沒有名字） */
+  function rowsReady() { return onSelect() && [].slice.call(document.querySelectorAll('.ms-row')).some(function (r) { return famName(r); }); }
+  /* 回到聊天頁後 Loading 還留著＝平台漏收了：藏起來，免得遮罩蓋住整頁。只在我們自己剛操作完時呼叫 */
+  async function clearStuck() {
+    await sleep(600);
+    if (!onChat()) return;
+    loadingEls().forEach(function (e) {
+      e.style.display = 'none';
+      // 平台之後再用到這個提示（換文字、換圖示）時把它放回來，免得之後的提示都看不到
+      try { var mo = new MutationObserver(function () { mo.disconnect(); e.style.display = ''; }); mo.observe(e, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['data-duration', 'class'] }); } catch (err) {}
+    });
+  }
   async function openSelect() {
-    if (onSelect() && document.querySelector('.ms-row')) return true;
-    var chip = document.querySelector('.model-chip'); if (!chip) return false;
-    chip.click();
-    return !!(await waitFor(function () { return onSelect() && document.querySelector('.ms-row'); }, 8000));
+    if (rowsReady()) return true;
+    if (!onSelect()) { var chip = document.querySelector('.model-chip'); if (!chip) return false; chip.click(); }
+    if (!(await waitFor(rowsReady, 12000))) return false;
+    await settle(6000);
+    return true;
   }
   async function backToChat() {
     if (onChat()) return true;
+    await settle(2500);
     try { history.back(); } catch (e) {}
-    return !!(await waitFor(function () { return onChat() && document.querySelector('.model-chip-name'); }, 6000));
+    var ok = !!(await waitFor(function () { return onChat() && document.querySelector('.model-chip-name'); }, 6000));
+    await clearStuck();
+    return ok;
   }
-  function famName(r) { var n = r.querySelector('.ms-name-col'); return n ? (n.textContent || '').trim() : ''; }
+  function famName(r) { var n = r.querySelector('.ms-name') || r.querySelector('.ms-name-col'); return n ? (n.textContent || '').trim() : ''; }   // .ms-name-col 還含「新品」「目前使用」徽章
   function sameFam(text, f) { if (text.indexOf(f) !== 0) return false; var rest = text.slice(f.length); return !rest || !/^[A-Za-z0-9.]/.test(rest) && !/^ [A-Za-z0-9]/.test(rest); }
   async function chooseGroup(g) {
     var tab = [].slice.call(document.querySelectorAll('.ms-side-item')).filter(function (e) { return (e.textContent || '').trim() === g; })[0];
@@ -95,6 +125,7 @@
     if (!cta || (cta.textContent || '').indexOf(p.family) < 0) { await backToChat(); return { ok: false, err: '平台選單沒有選到這個模型' }; }
     cta.click();
     var back = await waitFor(function () { return onChat() && document.querySelector('.model-chip-name'); }, 7000);
+    if (back) await clearStuck();
     if (!back) { await backToChat(); return { ok: false, err: '平台沒有接受切換（可能需要會員，或模型暫時不能用）' }; }
     var cur = await waitFor(function () { var c = current(); return c && c.indexOf(p.family) >= 0 ? c : null; }, 4000);
     cur = cur || current();
