@@ -343,6 +343,14 @@
     s.place = e4.place;
     return { ok: true, ended: s.ended };
   };
+  /** 聖誕夜成為戀人之後，帶她回玩家的房間（只有戀人結局可以；結局不變，只是換場景） */
+  P.goHome = function () {
+    var s = this.s, sc = s.scene;
+    if (!s.ended || s.ended.type !== 'e4' || !sc || sc.type !== 'xmas') return fail('no', '現在不行');
+    if (sc.home) return fail('already', '已經在房間了');
+    sc.home = true; s.place = 'home'; s.ended.place = 'home';
+    return { ok: true };
+  };
   P.takeNotices = function () { var n = this.s.notices; this.s.notices = []; return n; };
 
   /* ---------- 給 AI 的標頭 ---------- */
@@ -354,11 +362,12 @@
       '倒數': '距聖誕夜 ' + this.daysLeft() + ' 天', '地點': D.PLACES[s.place].name
     };
     if (s.player) o['玩家'] = s.player;
+    if (sc && sc.home) o['時段'] = '深夜（聖誕夜這一晚，不可跳到隔天早上）';
     if (sc) {
       var h = s.h[sc.id], H = D.HEROINES[sc.id];
       o['對象'] = { '名字': H.name, 'id': sc.id, '服裝': sc.outfit === 'date' ? '約會服' : '常駐服',
         '關係階段': h.stage + ' ' + D.STAGES[h.stage].name + '（不可超過這一步）', '這一步的界線': D.STAGES[h.stage].limit };
-      o['場面'] = sc.type === 'xmas' ? (h.stage >= 4 ? '聖誕夜。她剛向玩家表白，兩人成為戀人。這是結局的尾聲' : '聖誕夜的約會。兩人還沒有表白，停在比朋友多一點的地方') : sc.type === 'date' ? '約會' : sc.type === 'event' ? '事件「' + H.events[sc.ev].title + '」剛發生，接續下去' : '日常見面';
+      o['場面'] = sc.home ? '聖誕夜的深夜。兩人成為戀人之後，一起回到玩家租的套房，房間裡只有兩個人。戀人之間的親密可以自然發生，直接、具體地描寫' : sc.type === 'xmas' ? (h.stage >= 4 ? '聖誕夜。她剛向玩家表白，兩人成為戀人。這是結局的尾聲' : '聖誕夜的約會。兩人還沒有表白，停在比朋友多一點的地方') : sc.type === 'date' ? '約會' : sc.type === 'event' ? '事件「' + H.events[sc.ev].title + '」剛發生，接續下去' : '日常見面';
       o['已確認事實'] = h.confirmed.concat(h.facts);
       o['最近發生'] = h.recent.slice();
       var ap = s.appts.filter(function (a) { return a.id === sc.id; })[0];
@@ -371,7 +380,9 @@
     }
     // 提醒句放在訊息最後（模型最聽得進去的位置），版面規則會把它藏起來。句中不可出現全形右括號
     var tail = '';
-    if (sc) tail = '\n（照格式回覆：只演' + D.HEROINES[sc.id].name + '一人；地點固定在' + D.PLACES[s.place].name + '，不換地方、不進別的房間、不跳時間；玩家提出邀約時她可以期待，但不敲定時間地點；她的每句台詞單獨一行，寫成【' +
+    if (sc && sc.home) tail = '\n（照格式回覆：只演' + D.HEROINES[sc.id].name + '一人；地點是玩家的房間，兩人已是戀人，她不必再推託或改天再說；不跳到隔天早上；她的每句台詞單獨一行，寫成【' +
+      D.HEROINES[sc.id].short + ':表情】「台詞」，旁白另起一段；結尾一定要附 tjs 區塊，favor 的 id 填 ' + sc.id + '。）';
+    else if (sc) tail = '\n（照格式回覆：只演' + D.HEROINES[sc.id].name + '一人；地點固定在' + D.PLACES[s.place].name + '，不換地方、不進別的房間、不跳時間；玩家提出邀約時她可以期待，但不敲定時間地點；她的每句台詞單獨一行，寫成【' +
       D.HEROINES[sc.id].short + ':表情】「台詞」，旁白另起一段；結尾一定要附 tjs 區塊，favor 的 id 填 ' + sc.id + '。）';
     return '[[TJS]]' + JSON.stringify(o) + '[[/TJS]]' + tail;
   };

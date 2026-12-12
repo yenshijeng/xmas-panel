@@ -322,7 +322,7 @@
   function top() {
     var s = G.s, left = G.daysLeft();
     $('c-date').textContent = G.dateLabel();
-    $('c-slot').textContent = C.slotNames[s.slot];
+    $('c-slot').textContent = s.scene && s.scene.home ? '深夜' : C.slotNames[s.slot];
     $('c-left').innerHTML = left > 0 ? '距聖誕夜<br><b>' + left + '</b> 天' : '<b>聖誕夜</b>';
     $('c-money').textContent = yen(s.money);
     var mv = G.mapView(), bang = Object.keys(mv).some(function (p) { return mv[p].bang && !mv[p].here; });
@@ -361,6 +361,7 @@
       html = '<div class="wait">請選擇你的回應</div>';
     } else if (U.mode === 'talk') {
       html = '<input id="inp" maxlength="500" placeholder="對' + H(s.scene.id).short + '說些什麼，或描述你的動作" enterkeyhint="send"><button data-a="send">送出</button>' +
+        (s.ended && s.ended.type === 'e4' && !s.scene.home ? '<button data-a="home" title="帶她回你的房間">🏠</button>' : '') +
         '<button class="main" data-a="end">' + (s.ended ? '迎接早晨 ▸' : '結束這段 ▸') + '</button>';
     } else if (U.mode === 'wait') {
       html = '<div class="wait"><span id="w-t" class="dots">等待' + H(s.scene.id).short + '的回覆</span></div><span id="w-b"></span>';
@@ -566,14 +567,23 @@
     }
     play(pages, function () {
       showCG(null); U.face = 'smile'; sprites([{ id: en.id, outfit: 'date', face: 'smile' }]);
-      talk('', '聖誕夜還很長。想說的話說完之後，按「迎接早晨」。');
+      talk('', xmasHint());
+    });
+  }
+  function xmasHint() { var s = G.s; return s.ended.type === 'e4' && !s.scene.home ? '聖誕夜還很長。可以按 🏠 帶她回你的房間；想說的話說完之後，按「迎接早晨」。' : '聖誕夜還很長。想說的話說完之後，按「迎接早晨」。'; }
+  /* 成為戀人之後帶她回房間：只換場景，結局不變 */
+  function goHome() {
+    var id = G.s.scene.id, r = G.goHome(); if (!r.ok) return toast(r.msg);
+    save(); sprites([]); top();
+    play([{ bg: 'home_night', text: '你們並肩走回櫻町。雪還在下，她的手一直放在你的口袋裡。' }, { text: '門關上之後，街上的聖誕歌聲變得很遠。房間裡只剩下兩個人。' }], function () {
+      sprites([{ id: id, outfit: 'date', face: 'shy' }]); talk('', '（聖誕夜的深夜，你的房間。）');
     });
   }
   function resumeEnded() {
     var en = G.s.ended;
     if (G.s.scene && en.id) {
       U.outfit = 'date'; setBg(placeBg(en.place, 3).name, ''); sprites([{ id: en.id, outfit: 'date', face: 'smile' }]);
-      talk('', '聖誕夜還很長。想說的話說完之後，按「迎接早晨」。');
+      talk('', G.s.scene.home ? '（聖誕夜的深夜，你的房間。）' : xmasHint());
     } else endCard();
   }
   function endCard() {
@@ -828,6 +838,7 @@
       case 'send': send(); break;
       case 'end': if (G.s.ended) endCard(); else advance(); break;
       case 'giveup': giveUp(); break;
+      case 'home': if (U.mode === 'talk') goHome(); break;
       case 'chat': Host.backToChat(); break;
       case 'model': if (window.LTModelUI) window.LTModelUI.open(); break;
       case 'xmas': goXmas(); break;
