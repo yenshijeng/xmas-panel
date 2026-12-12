@@ -593,9 +593,18 @@
     else if (en.type === 'date') { t = '和' + H(en.id).short + '的聖誕夜'; sub = '還差一點點。明年，也許會不一樣。'; }
     else { t = '一個人的聖誕夜'; sub = '櫻花都的二十一天結束了。'; }
     m.innerHTML = '<div class="end"><h2>' + esc(t) + '</h2><p>' + esc(sub) + '<br>Merry Christmas.</p>' +
-      '<button class="btn main" data-a="album">回顧相冊</button><button class="btn" data-a="newgame">重新開始（相冊會保留）</button></div>';
+      '<button class="btn main" data-a="album">回顧相冊</button>' + (en.id ? '<button class="btn" data-a="unend">← 回到聖誕夜，再多待一會</button>' : '') +
+      '<button class="btn" data-a="newgame">重新開始（相冊會保留）</button></div>';
     m.className = 'on';
     if (en.cg) { m.style.background = 'linear-gradient(rgba(13,17,32,.55),rgba(13,17,32,.9)),url(' + IMG + 'cg/' + en.cg + '.webp) center/cover'; }
+  }
+
+  /* 結局卡按錯了：回到聖誕夜那一段對話（在街上或房間裡，看結局卡之前在哪）。結局本身不變 */
+  function unEnd() {
+    var en = G.s.ended; if (!en || !en.id) return;
+    G.s.scene = { id: en.id, type: 'xmas', phase: 'talk', gained: 0, base: 0, floor: 0, cap: 0, outfit: 'date', spot: null };
+    if (en.place === 'home') { G.s.scene.home = true; G.s.place = 'home'; }
+    G.s.over = false; save(); closeModal(); top(); resumeEnded();
   }
 
   /* ================= 地圖 ================= */
@@ -830,6 +839,7 @@
       case 'cloud': openCloud(); break;
       case 'back': openNote('her'); break;
       case 'endcard': endCard(); break;
+      case 'unend': unEnd(); break;
       case 'next': next(); break;
       case 'map': openMap(); break;
       case 'shop': openShop(); break;
